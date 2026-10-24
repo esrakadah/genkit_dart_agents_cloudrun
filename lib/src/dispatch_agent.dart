@@ -1,6 +1,7 @@
 import 'package:genkit/genkit.dart';
 import 'package:genkit_dart_agents_cloudrun/src/schemas.dart';
 import 'package:genkit_mcp/genkit_mcp.dart';
+import 'package:logging/logging.dart';
 
 /// The Gemini model the agent runs on, in one place.
 const defaultModelId = 'gemini-3.5-flash-lite';
@@ -13,6 +14,8 @@ const _systemPrompt =
     'Always look a work order up with the lookup tool before you say anything about it, and never invent a '
     'site, technician or slot. If the tool finds nothing, say so. Answer in the language of the question, in '
     'two or three sentences, and list every work order id you looked up in orderIds.';
+
+final _log = Logger('dispatch_agent');
 
 /// The agent: a Genkit flow whose only knowledge of the back office comes through MCP tools.
 class DispatchAgent {
@@ -43,17 +46,29 @@ class DispatchAgent {
       inputSchema: DispatchQuestion.$schema,
       outputSchema: DispatchAnswer.$schema,
       fn: (input, _) async {
-        final response = await ai.generate(
-          model: model,
-          system: _systemPrompt,
-          prompt: input.question,
-          tools: tools,
-          maxTurns: maxAgentTurns,
-          outputSchema: DispatchAnswer.$schema,
-        );
-        final answer = response.output;
-        if (answer == null) throw StateError('The model returned no structured answer: ${response.text}');
-        return answer;
+        try {
+          final response = await ai.generate(
+            model: model,
+            system: _systemPrompt,
+            prompt: input.question,
+            tools: tools,
+            maxTurns: maxAgentTurns,
+            outputSchema: DispatchAnswer.$schema,
+          );
+          final answer = response.output;
+          if (answer == null) {
+            // A rejected API key also lands here, as an empty response, so the finish reason is the useful part.
+            throw StateError(
+              'The model returned no structured answer (finish ${response.finishReason}: '
+              '${response.finishMessage ?? 'no message'}): ${response.text}',
+            );
+          }
+          return answer;
+        } on Object catch (error, stackTrace) {
+          // The HTTP client only sees a generic 500, so the cause is logged here, where Cloud Run collects it.
+          _log.severe('dispatchAgent failed for "${input.question}"', error, stackTrace);
+          rethrow;
+        }
       },
     );
     return DispatchAgent._(flow, mcpClient);

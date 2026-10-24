@@ -48,9 +48,22 @@ docker build -t genkit-dispatch-agent .
 docker run --rm -p 8080:8080 -e GEMINI_API_KEY=... genkit-dispatch-agent
 ```
 
+## Flutter client
+
+`flutter_client/` (web, iOS, macOS) asks the flow through `package:genkit/client.dart` and shows the answer with the
+work orders the agent looked up. It shares the flow's types through `package:genkit_dart_agents_cloudrun/schemas.dart`,
+which has no `dart:io`, so the web build works.
+
+```bash
+cd flutter_client
+flutter run -d chrome --dart-define=AGENT_URL=http://127.0.0.1:8080/
+```
+
+The server allows any origin by default; `ALLOWED_ORIGINS=https://a.dev,https://b.dev` narrows it. Flow errors are logged
+to stderr with their cause (Cloud Run shows them in the service logs); the client only gets a generic 500.
+
 ## Not built yet
 
 - The Cloud Run deploy: the project, the key in Secret Manager, `gcloud run deploy --source .`. It waits for a project
   choice.
-- The Flutter client calling `dispatchAgent` through `package:genkit/client.dart`.
 - More tools (schedule a visit, order a part), and a tool that needs approval (`genkit_middleware` `toolApproval`).
