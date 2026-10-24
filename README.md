@@ -39,8 +39,18 @@ dart test
 The agent test drives the full loop with a fake model: the model asks for the MCP tool, the tool answers over HTTP, the
 flow returns the structured answer. No Gemini call and no key needed.
 
+## Container
+
+`Dockerfile` compiles `bin/server.dart` to one native binary on a `scratch` image (about 21 MB):
+
+```bash
+docker build -t genkit-dispatch-agent .
+docker run --rm -p 8080:8080 -e GEMINI_API_KEY=... genkit-dispatch-agent
+```
+
 ## Not built yet
 
-- The Cloud Run deploy (Dockerfile, the project, the key in Secret Manager). It waits for a project choice.
+- The Cloud Run deploy: the project, the key in Secret Manager, `gcloud run deploy --source .`. It waits for a project
+  choice.
 - The Flutter client calling `dispatchAgent` through `package:genkit/client.dart`.
 - More tools (schedule a visit, order a part), and a tool that needs approval (`genkit_middleware` `toolApproval`).
