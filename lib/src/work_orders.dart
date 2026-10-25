@@ -1,4 +1,4 @@
-/// The field service back office the agent reads from. Every record here is made up for the demo.
+/// The field service back office the agent reads from and writes to. Every record here is made up for the demo.
 library;
 
 /// The state of a work order in the dispatcher's queue.
@@ -14,6 +14,7 @@ class WorkOrderRecord {
     required this.status,
     required this.technician,
     required this.slot,
+    this.orderedPart,
   });
 
   final String id;
@@ -27,9 +28,24 @@ class WorkOrderRecord {
 
   /// The booked visit, for example `Tue 10:00-12:00`; null while unscheduled.
   final String? slot;
+
+  /// The spare part on order for this job, for example `Compressor relay`; null when none is.
+  final String? orderedPart;
+
+  WorkOrderRecord copyWith({WorkOrderStatus? status, String? technician, String? slot, String? orderedPart}) =>
+      WorkOrderRecord(
+        id: id,
+        site: site,
+        asset: asset,
+        issue: issue,
+        status: status ?? this.status,
+        technician: technician ?? this.technician,
+        slot: slot ?? this.slot,
+        orderedPart: orderedPart ?? this.orderedPart,
+      );
 }
 
-/// Read-only lookups over the demo work orders.
+/// The demo work orders, held in memory: a booking or a part order lasts until the process restarts.
 class WorkOrderBook {
   WorkOrderBook([List<WorkOrderRecord> records = demoWorkOrders])
     : _byId = {for (final record in records) _normalise(record.id): record};
@@ -42,6 +58,21 @@ class WorkOrderBook {
   /// Every order in [status], in id order.
   List<WorkOrderRecord> withStatus(WorkOrderStatus status) =>
       _byId.values.where((record) => record.status == status).toList()..sort((a, b) => a.id.compareTo(b.id));
+
+  /// Books [technician] for [slot] on order [id] and marks it scheduled. Null when there is no such order.
+  WorkOrderRecord? scheduleVisit(String id, {required String technician, required String slot}) =>
+      _update(id, (record) => record.copyWith(status: WorkOrderStatus.scheduled, technician: technician, slot: slot));
+
+  /// Orders [part] for order [id] and marks it waiting for parts. Null when there is no such order.
+  WorkOrderRecord? orderPart(String id, {required String part}) =>
+      _update(id, (record) => record.copyWith(status: WorkOrderStatus.waitingForParts, orderedPart: part));
+
+  WorkOrderRecord? _update(String id, WorkOrderRecord Function(WorkOrderRecord record) change) {
+    final key = _normalise(id);
+    final record = _byId[key];
+    if (record == null) return null;
+    return _byId[key] = change(record);
+  }
 
   static String _normalise(String id) => id.trim().toUpperCase();
 }
@@ -64,6 +95,7 @@ const demoWorkOrders = <WorkOrderRecord>[
     status: WorkOrderStatus.waitingForParts,
     technician: 'Ece',
     slot: null,
+    orderedPart: 'Compressor start relay',
   ),
   WorkOrderRecord(
     id: 'WO-1044',

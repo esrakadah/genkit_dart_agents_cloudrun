@@ -2,18 +2,24 @@
 
 A field service dispatch agent written in Dart, for the DevFest 2026 talk of the same name (Hatay 28 Nov, Adana 11 Dec if
 the organisers pick it). Everything a dispatcher asks goes through one Genkit flow. The agent knows the back office only
-through an MCP tool. All work order data is made up.
+through MCP tools. All work order data is made up.
 
 ```text
 POST /dispatchAgent ──> Genkit flow `dispatchAgent` ──> Gemini (tool calling, structured output)
                                   │
+                                  ├──> toolApproval middleware: order_part waits for a person's OK
                                   └──> MCP client ──HTTP──> work-orders MCP server ──> lookup_work_order
+                                                                                   ├─> schedule_visit
+                                                                                   └─> order_part
 ```
 
-- `lib/src/work_orders.dart`: the demo back office.
-- `lib/src/work_orders_mcp_server.dart`: the back office as an MCP server (Streamable HTTP, loopback). Any MCP client
-  can call `lookup_work_order`, not only this agent.
-- `lib/src/dispatch_agent.dart`: the flow. Its system prompt forbids answering about an order it has not looked up.
+- `lib/src/work_orders.dart`: the demo back office, in memory: a booking or a part order lasts until the process
+  restarts.
+- `lib/src/work_orders_mcp_server.dart`: the back office as an MCP server (Streamable HTTP, loopback) with three tools:
+  `lookup_work_order`, `schedule_visit` and `order_part`. Any MCP client can call them, not only this agent.
+- `lib/src/dispatch_agent.dart`: the flow. Its system prompt forbids answering about or changing an order it has not
+  looked up. Looking up and booking run straight away; ordering a part costs money, so `toolApproval`
+  (`genkit_middleware`) stops the flow before it.
 - `bin/server.dart`: starts both and serves the flow with `genkit_shelf` on `PORT` (8080 by default), plus `GET /health`.
 
 ## Run
@@ -29,6 +35,27 @@ curl -X POST http://localhost:8080/dispatchAgent -H 'Content-Type: application/j
 With the Genkit Developer UI: `genkit start -- dart run bin/server.dart`. `GEMINI_MODEL` overrides the model
 (`defaultModelId` in `dispatch_agent.dart`).
 
+## Approving a part order
+
+A question that leads to `order_part` comes back without running it, with an `approvalId`:
+
+```bash
+curl -X POST http://localhost:8080/dispatchAgent -H 'Content-Type: application/json' \
+  -d '{"data": {"question": "Order a 3 kW heating element for WO-1044."}}'
+# {"result": {"answer": "Ordering \"Heating element 3 kW\" for WO-1044 needs your approval.",
+#             "orderIds": ["WO-1044"], "approvalId": "approval-1"}}
+curl -X POST http://localhost:8080/dispatchAgent -H 'Content-Type: application/json' \
+  -d '{"data": {"question": "Order a 3 kW heating element for WO-1044.", "approvalId": "approval-1", "approved": true}}'
+```
+
+`"approved": true` restarts the held call and the model answers from its result; `false` hands the model a refusal
+instead and nothing is ordered. Each `approvalId` answers once. Held calls live in the server's memory, which is enough
+with Cloud Run's single instance (`--max-instances 1`); a restart forgets them.
+
+Genkit Dart 1.0.1 restarts an approved call by the short name the model saw and skips the short-name map the normal
+tool loop uses, so a namespaced MCP tool (`work-orders/order_part`) is "not found" on restart. The agent wraps
+`order_part` in a local tool of the same short name that forwards to the MCP one.
+
 ## Check
 
 ```bash
@@ -36,8 +63,9 @@ dart analyze
 dart test
 ```
 
-The agent test drives the full loop with a fake model: the model asks for the MCP tool, the tool answers over HTTP, the
-flow returns the structured answer. No Gemini call and no key needed.
+The agent tests drive the full loop with a fake model: the model asks for an MCP tool, the tool answers over HTTP, the
+flow returns the structured answer. They also cover a part order held, approved, declined and answered twice. No Gemini
+call and no key needed.
 
 ## Container
 
@@ -82,4 +110,5 @@ credentials, so `AGENT_URL=http://127.0.0.1:8080/` works through the proxy.
 
 ## Not built yet
 
-- More tools (schedule a visit, order a part), and a tool that needs approval (`genkit_middleware` `toolApproval`).
+- Approve or decline in the Flutter client: it shows the held answer but has no buttons for it yet.
+- The deployed revision predates the new tools until the next `gcloud run deploy`.

@@ -4,6 +4,7 @@ import 'package:genkit/genkit.dart';
 import 'package:genkit/io.dart';
 import 'package:genkit_dart_agents_cloudrun/genkit_dart_agents_cloudrun.dart';
 import 'package:genkit_google_genai/genkit_google_genai.dart';
+import 'package:genkit_middleware/genkit_middleware.dart';
 import 'package:genkit_shelf/genkit_shelf.dart';
 import 'package:logging/logging.dart';
 import 'package:shelf/shelf.dart';
@@ -31,7 +32,7 @@ Future<void> main() async {
   final modelId = Platform.environment['GEMINI_MODEL'] ?? defaultModelId;
 
   final mcpServer = await WorkOrdersMcpServer.start();
-  final ai = Genkit(plugins: [googleAI()]);
+  final ai = Genkit(plugins: [googleAI(), ToolApprovalPlugin()]);
   final agent = await DispatchAgent.connect(ai: ai, mcpUrl: mcpServer.url, model: googleAI.gemini(modelId));
 
   final flows = GenkitRouter()..addAction(agent.flow);

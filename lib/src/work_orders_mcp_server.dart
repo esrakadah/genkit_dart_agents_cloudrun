@@ -6,11 +6,13 @@ import 'package:genkit_dart_agents_cloudrun/src/schemas.dart';
 import 'package:genkit_dart_agents_cloudrun/src/work_orders.dart';
 import 'package:genkit_mcp/genkit_mcp.dart';
 
-/// The MCP tool name the agent calls. MCP clients see it as `<server>/lookup_work_order`.
+/// The MCP tool names. MCP clients see each as `<server>/<name>`, for example `work-orders/lookup_work_order`.
 const lookupWorkOrderToolName = 'lookup_work_order';
+const scheduleVisitToolName = 'schedule_visit';
+const orderPartToolName = 'order_part';
 
 /// The back office as an MCP server over Streamable HTTP, so any MCP client (this agent, an IDE, another
-/// agent) can look work orders up the same way.
+/// agent) can look work orders up and change them the same way.
 class WorkOrdersMcpServer {
   WorkOrdersMcpServer._(this._server, this._transport);
 
@@ -28,11 +30,33 @@ class WorkOrdersMcpServer {
       name: lookupWorkOrderToolName,
       description:
           'Looks up one field service work order by its id (for example WO-1042) and returns its site, asset, '
-          'issue, status, assigned technician and booked slot as JSON.',
+          'issue, status, assigned technician, booked slot and ordered part as JSON.',
       inputSchema: WorkOrderLookup.$schema,
       fn: (input, _) async => .response(describeWorkOrder(workOrders.find(input.orderId), input.orderId)),
     );
-    final server = createMcpServer(ai, McpServerOptions(name: 'work-orders', version: '0.1.0'));
+    ai.defineTool<VisitBooking, String>(
+      name: scheduleVisitToolName,
+      description:
+          'Books a technician for a visit window on one work order and marks it scheduled. Returns the updated '
+          'work order as JSON.',
+      inputSchema: VisitBooking.$schema,
+      fn: (input, _) async => .response(
+        describeWorkOrder(
+          workOrders.scheduleVisit(input.orderId, technician: input.technician, slot: input.slot),
+          input.orderId,
+        ),
+      ),
+    );
+    ai.defineTool<PartOrder, String>(
+      name: orderPartToolName,
+      description:
+          'Orders a spare part for one work order, which costs money, and marks the order waiting for parts. '
+          'Returns the updated work order as JSON.',
+      inputSchema: PartOrder.$schema,
+      fn: (input, _) async =>
+          .response(describeWorkOrder(workOrders.orderPart(input.orderId, part: input.part), input.orderId)),
+    );
+    final server = createMcpServer(ai, McpServerOptions(name: 'work-orders', version: '0.2.0'));
     final transport = await StreamableHttpServerTransport.bind(address: InternetAddress.loopbackIPv4, port: port);
     await server.start(transport);
     return WorkOrdersMcpServer._(server, transport);
@@ -55,5 +79,6 @@ String describeWorkOrder(WorkOrderRecord? record, String requestedId) {
     'status': record.status.name,
     'technician': record.technician,
     'slot': record.slot,
+    'orderedPart': record.orderedPart,
   });
 }
