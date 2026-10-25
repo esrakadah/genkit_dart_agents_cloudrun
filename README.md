@@ -111,4 +111,3 @@ credentials, so `AGENT_URL=http://127.0.0.1:8080/` works through the proxy.
 ## Not built yet
 
 - Approve or decline in the Flutter client: it shows the held answer but has no buttons for it yet.
-- The deployed revision predates the new tools until the next `gcloud run deploy`.
