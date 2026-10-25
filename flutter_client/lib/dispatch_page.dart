@@ -15,8 +15,14 @@ final class _Asking extends _AskState {
 }
 
 final class _Answered extends _AskState {
-  const _Answered(this.answer);
+  const _Answered(this.question, this.answer);
+  final String question;
   final DispatchAnswer answer;
+}
+
+/// A held answer whose approval or decline is on its way to the flow; the answer stays on screen meanwhile.
+final class _Deciding extends _Answered {
+  const _Deciding(super.question, super.answer);
 }
 
 final class _Failed extends _AskState {
@@ -34,6 +40,9 @@ class DispatchPage extends StatefulWidget {
   State<DispatchPage> createState() => _DispatchPageState();
 }
 
+/// Material's minimum accessible tap target, in logical pixels.
+const _minimumTapTarget = 48.0;
+
 class _DispatchPageState extends State<DispatchPage> {
   final _question = TextEditingController(text: 'What is the status of WO-1043?');
   _AskState _state = const _Idle();
@@ -44,13 +53,29 @@ class _DispatchPageState extends State<DispatchPage> {
     super.dispose();
   }
 
+  bool get _isBusy => _state is _Asking || _state is _Deciding;
+
   Future<void> _ask() async {
     final question = _question.text.trim();
-    if (question.isEmpty || _state is _Asking) return;
+    if (question.isEmpty || _isBusy) return;
     setState(() => _state = const _Asking());
     try {
       final answer = await widget.client.ask(question);
-      if (mounted) setState(() => _state = _Answered(answer));
+      if (mounted) setState(() => _state = _Answered(question, answer));
+    } on Object catch (error) {
+      if (mounted) setState(() => _state = _Failed('$error'));
+    }
+  }
+
+  Future<void> _decide({required bool approved}) async {
+    final held = _state;
+    if (held is! _Answered || held is _Deciding) return;
+    final approvalId = held.answer.approvalId;
+    if (approvalId == null) return;
+    setState(() => _state = _Deciding(held.question, held.answer));
+    try {
+      final answer = await widget.client.decide(question: held.question, approvalId: approvalId, approved: approved);
+      if (mounted) setState(() => _state = _Answered(held.question, answer));
     } on Object catch (error) {
       if (mounted) setState(() => _state = _Failed('$error'));
     }
@@ -71,7 +96,7 @@ class _DispatchPageState extends State<DispatchPage> {
           ),
           const SizedBox(height: 12),
           FilledButton.icon(
-            onPressed: _state is _Asking ? null : _ask,
+            onPressed: _isBusy ? null : _ask,
             icon: const Icon(Icons.support_agent),
             label: const Text('Ask'),
           ),
@@ -94,6 +119,12 @@ class _DispatchPageState extends State<DispatchPage> {
                         children: [for (final orderId in answer.orderIds) Chip(label: Text(orderId))],
                       ),
                     ],
+                    if (answer.approvalId != null) ...[
+                      const SizedBox(height: 16),
+                      _ApprovalRow(
+                        onDecide: _state is _Deciding ? null : (approved) => _decide(approved: approved),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -101,6 +132,38 @@ class _DispatchPageState extends State<DispatchPage> {
           },
         ],
       ),
+    );
+  }
+}
+
+/// Approve and Decline for a part order the agent holds until a person says yes or no.
+class _ApprovalRow extends StatelessWidget {
+  const _ApprovalRow({required this.onDecide});
+
+  /// Null while a decision is in flight, which disables both buttons.
+  final ValueChanged<bool>? onDecide;
+
+  @override
+  Widget build(BuildContext context) {
+    final onDecide = this.onDecide;
+    const minimumSize = Size(_minimumTapTarget, _minimumTapTarget);
+    return Wrap(
+      spacing: 12,
+      runSpacing: 8,
+      children: [
+        FilledButton.icon(
+          onPressed: onDecide == null ? null : () => onDecide(true),
+          style: FilledButton.styleFrom(minimumSize: minimumSize),
+          icon: const Icon(Icons.check),
+          label: const Text('Approve', semanticsLabel: 'Approve part order'),
+        ),
+        OutlinedButton.icon(
+          onPressed: onDecide == null ? null : () => onDecide(false),
+          style: OutlinedButton.styleFrom(minimumSize: minimumSize),
+          icon: const Icon(Icons.close),
+          label: const Text('Decline', semanticsLabel: 'Decline part order'),
+        ),
+      ],
     );
   }
 }

@@ -15,4 +15,10 @@ class DispatchClient {
   final RemoteAction<DispatchQuestion, DispatchAnswer, void, void> _action;
 
   Future<DispatchAnswer> ask(String question) => _action(input: DispatchQuestion(question: question));
+
+  /// Answers a held tool call: [approved] true runs it, false declines it. Each [approvalId] answers once.
+  Future<DispatchAnswer> decide({required String question, required String approvalId, required bool approved}) =>
+      _action(
+        input: DispatchQuestion(question: question, approvalId: approvalId, approved: approved),
+      );
 }
