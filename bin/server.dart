@@ -35,7 +35,8 @@ Future<void> main() async {
   final agent = await DispatchAgent.connect(ai: ai, mcpUrl: mcpServer.url, model: googleAI.gemini(modelId));
 
   final flows = GenkitRouter()..addAction(agent.flow);
-  final health = Router()..get('/healthz', (Request _) => Response.ok('ok'));
+  // Not /healthz: Cloud Run's front end reserves paths ending in "z" and never forwards them to the container.
+  final health = Router()..get('/health', (Request _) => Response.ok('ok'));
   final handler = Cascade()
       .add(health.call)
       .add(flows.asShelfHandler(cors: CorsOptions(allowedOrigins: _allowedOrigins())))

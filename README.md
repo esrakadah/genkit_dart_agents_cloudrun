@@ -14,7 +14,7 @@ POST /dispatchAgent ──> Genkit flow `dispatchAgent` ──> Gemini (tool cal
 - `lib/src/work_orders_mcp_server.dart`: the back office as an MCP server (Streamable HTTP, loopback). Any MCP client
   can call `lookup_work_order`, not only this agent.
 - `lib/src/dispatch_agent.dart`: the flow. Its system prompt forbids answering about an order it has not looked up.
-- `bin/server.dart`: starts both and serves the flow with `genkit_shelf` on `PORT` (8080 by default), plus `GET /healthz`.
+- `bin/server.dart`: starts both and serves the flow with `genkit_shelf` on `PORT` (8080 by default), plus `GET /health`.
 
 ## Run
 
@@ -62,8 +62,24 @@ flutter run -d chrome --dart-define=AGENT_URL=http://127.0.0.1:8080/
 The server allows any origin by default; `ALLOWED_ORIGINS=https://a.dev,https://b.dev` narrows it. Flow errors are logged
 to stderr with their cause (Cloud Run shows them in the service logs); the client only gets a generic 500.
 
+## Cloud Run
+
+Deployed as `genkit-dispatch-agent` in `devfest-backyard-barista-2026` (`europe-west3`), private: only callers with
+`roles/run.invoker` get through, everyone else gets a 403. The key is the project's `gemini-api-key` secret, the same
+AI Studio key and prepaid credits as Backyard Barista.
+
+```bash
+gcloud run deploy genkit-dispatch-agent --source . --project devfest-backyard-barista-2026 --region europe-west3 \
+  --no-allow-unauthenticated --max-instances 1 --set-secrets GEMINI_API_KEY=gemini-api-key:latest
+curl -X POST https://genkit-dispatch-agent-389486729482.europe-west3.run.app/dispatchAgent \
+  -H "Authorization: Bearer $(gcloud auth print-identity-token)" -H 'Content-Type: application/json' \
+  -d '{"data": {"question": "What is the status of WO-1043?"}}'
+```
+
+The Flutter client can't call the private service yet: it sends no identity token. `gcloud run services proxy
+genkit-dispatch-agent --region europe-west3 --project devfest-backyard-barista-2026` serves it on localhost with your
+credentials, so `AGENT_URL=http://127.0.0.1:8080/` works through the proxy.
+
 ## Not built yet
 
-- The Cloud Run deploy: the project, the key in Secret Manager, `gcloud run deploy --source .`. It waits for a project
-  choice.
 - More tools (schedule a visit, order a part), and a tool that needs approval (`genkit_middleware` `toolApproval`).
