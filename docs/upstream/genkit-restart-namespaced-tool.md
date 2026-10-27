@@ -1,7 +1,7 @@
-# Upstream issue draft: interrupt restart cannot find a namespaced tool
+# Upstream issue: interrupt restart cannot find a namespaced tool
 
-Not filed yet. Target repository: [genkit-ai/genkit-dart](https://github.com/genkit-ai/genkit-dart/issues).
-Checked on 25 Oct 2026: no existing issue or PR covers this, and `main` still has the same code.
+Filed on 27 Oct 2026: [genkit-ai/genkit-dart#657](https://github.com/genkit-ai/genkit-dart/issues/657).
+Target repository: [genkit-ai/genkit-dart](https://github.com/genkit-ai/genkit-dart/issues).
 
 ---
 
