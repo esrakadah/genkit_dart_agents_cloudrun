@@ -123,7 +123,7 @@ All references are to `packages/genkit/lib/src/ai/generate.dart` in genkit 1.0.1
   the tool registered as `work-orders/order_part`.
 - The tool loop in `_runGenerateLoop` passes it on: `_executeTools(..., toolMap: toolMap)` (lines 693 to 700).
 - The resume path in `coreGenerate` (lines 872 to 878) calls `_executeTools(generateRegistry, resumeRestart, ...)`
-  without `toolMap:`. `_executeTools` (lines 1434 to 1439) then falls back to
+  without `toolMap:`. `_executeTools` (line 1445) then falls back to
   `registry.lookupAction(.tool, 'order_part')`, which misses because the tool is registered under its full name,
   and throws `GenkitException('Tool order_part not found')`.
 

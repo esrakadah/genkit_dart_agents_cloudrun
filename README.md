@@ -8,6 +8,7 @@ through MCP tools. All work order data is made up.
 POST /dispatchAgent ──> Genkit flow `dispatchAgent` ──> Gemini (tool calling, structured output)
                                   │
                                   ├──> toolApproval middleware: order_part waits for a person's OK
+                                  ├──> local order_part adapter (forwards to MCP to bypass issue #657)
                                   └──> MCP client ──HTTP──> work-orders MCP server ──> lookup_work_order
                                                                                    ├─> schedule_visit
                                                                                    └─> order_part
