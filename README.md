@@ -93,20 +93,20 @@ to stderr with their cause (Cloud Run shows them in the service logs); the clien
 
 ## Cloud Run
 
-Deployed as `genkit-dispatch-agent` in `devfest-backyard-barista-2026` (`europe-west3`), private: only callers with
+Deployed as `genkit-dispatch-agent` in `<YOUR_PROJECT_ID>` (`europe-west3`), private: only callers with
 `roles/run.invoker` get through, everyone else gets a 403. The key is the project's `gemini-api-key` secret, the same
 AI Studio key and prepaid credits as Backyard Barista.
 
 ```bash
-gcloud run deploy genkit-dispatch-agent --source . --project devfest-backyard-barista-2026 --region europe-west3 \
+gcloud run deploy genkit-dispatch-agent --source . --project <YOUR_PROJECT_ID> --region europe-west3 \
   --no-allow-unauthenticated --max-instances 1 --set-secrets GEMINI_API_KEY=gemini-api-key:latest
-curl -X POST https://genkit-dispatch-agent-389486729482.europe-west3.run.app/dispatchAgent \
+curl -X POST https://genkit-dispatch-agent-<PROJECT_NUMBER>.europe-west3.run.app/dispatchAgent \
   -H "Authorization: Bearer $(gcloud auth print-identity-token)" -H 'Content-Type: application/json' \
   -d '{"data": {"question": "What is the status of WO-1043?"}}'
 ```
 
 The Flutter client can't call the private service yet: it sends no identity token. `gcloud run services proxy
-genkit-dispatch-agent --region europe-west3 --project devfest-backyard-barista-2026` serves it on localhost with your
+genkit-dispatch-agent --region europe-west3 --project <YOUR_PROJECT_ID>` serves it on localhost with your
 credentials, so `AGENT_URL=http://127.0.0.1:8080/` works through the proxy.
 
 ## Not built yet
