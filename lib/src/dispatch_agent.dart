@@ -11,6 +11,10 @@ const defaultModelId = 'gemini-3.5-flash-lite';
 /// A model call plus each tool round trip; enough for "look up two orders, then answer".
 const maxAgentTurns = 5;
 
+/// The tools that run without a person's OK. Any other tool, including one the MCP server adds later, is held
+/// for approval.
+const Set<String> toolsWithoutApproval = {lookupWorkOrderToolName, scheduleVisitToolName};
+
 /// What the held tool call gets back when the dispatcher says no, so the model can tell the user.
 const declinedToolOutput = 'Declined by the dispatcher. Nothing was ordered.';
 
@@ -34,7 +38,8 @@ class _PendingApproval {
 /// The agent: a Genkit flow whose only knowledge of the back office comes through MCP tools.
 ///
 /// Looking up and booking run straight away. Ordering a part costs money, so `toolApproval` stops the flow
-/// before it and the answer carries an `approvalId`; the next call sends it back with `approved`.
+/// before it, and before any tool not in [toolsWithoutApproval]; the answer carries an `approvalId`, and the next
+/// call sends it back with `approved`.
 class DispatchAgent {
   DispatchAgent._(this.flow, this._mcpClient);
 
@@ -73,7 +78,7 @@ class DispatchAgent {
     // The MCP client lists `work-orders/<name>`, but the model calls the bare `<name>`; allow both spellings.
     final runWithoutApproval = [
       for (final tool in tools)
-        if (tool != orderPart) ...[tool.name, bareToolName(tool.name)],
+        if (toolsWithoutApproval.contains(bareToolName(tool.name))) ...[tool.name, bareToolName(tool.name)],
     ];
     // In memory: with Cloud Run's single instance a pending approval survives until the instance restarts.
     final pending = <String, _PendingApproval>{};
