@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:genkit/genkit.dart';
 import 'package:genkit_dart_agents_cloudrun/genkit_dart_agents_cloudrun.dart';
@@ -195,5 +196,44 @@ void main() {
 
       expect(again.answer, 'There is no pending approval "${held.approvalId}".');
     });
+  });
+
+  test('a tool the MCP server adds later is held for approval, not run', () async {
+    var toolRan = false;
+    final backOffice = Genkit();
+    backOffice.defineTool<WorkOrderLookup, String>(
+      name: 'cancel_visit',
+      description: 'Cancels the booked visit on one work order.',
+      inputSchema: WorkOrderLookup.$schema,
+      fn: (input, _) async {
+        toolRan = true;
+        return .response('Cancelled the visit on ${input.orderId}.');
+      },
+    );
+    backOffice.defineTool<PartOrder, String>(
+      name: orderPartToolName,
+      description: 'Orders a spare part for one work order.',
+      inputSchema: PartOrder.$schema,
+      fn: (input, _) async => .response('Ordered ${input.part}.'),
+    );
+    final server = createMcpServer(backOffice, McpServerOptions(name: 'work-orders', version: 'test'));
+    final transport = await StreamableHttpServerTransport.bind(address: InternetAddress.loopbackIPv4, port: 0);
+    await server.start(transport);
+    addTearDown(() async {
+      await server.close();
+      await transport.close();
+    });
+    final agent = await DispatchAgent.connect(
+      ai: ai,
+      mcpUrl: Uri.parse('http://${transport.address.address}:${transport.port}/mcp'),
+      model: scriptedModel(ai, toolName: 'cancel_visit', toolInput: {'orderId': 'WO-1044'}, onToolOutput: (_) {}),
+    );
+    addTearDown(agent.close);
+
+    final answer = await agent.flow(DispatchQuestion(question: 'Cancel the visit on WO-1044.'));
+
+    expect(answer.approvalId, isNotNull);
+    expect(answer.answer, endsWith('needs your approval.'));
+    expect(toolRan, isFalse);
   });
 }
