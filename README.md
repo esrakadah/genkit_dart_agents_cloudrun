@@ -1,8 +1,9 @@
 # Full-Stack Dart Agents: Genkit Dart & Flutter on Cloud Run
 
-A field service dispatch agent written in Dart, for the DevFest 2026 talk of the same name (Hatay 28 Nov, Adana 11 Dec if
-the organisers pick it). Everything a dispatcher asks goes through one Genkit flow. The agent knows the back office only
-through MCP tools. All work order data is made up.
+A field service dispatch agent written in Dart, the code behind
+[Human-in-the-Loop Agents in Pure Dart](https://dev.to/gde/human-in-the-loop-agents-in-pure-dart-genkit-mcp-and-an-approval-gate-on-cloud-run-4gmc)
+on dev.to. Everything a dispatcher asks goes through one Genkit flow. The agent knows the back office only through MCP
+tools. All work order data is made up.
 
 ```text
 POST /dispatchAgent ──> Genkit flow `dispatchAgent` ──> Gemini (tool calling, structured output)
